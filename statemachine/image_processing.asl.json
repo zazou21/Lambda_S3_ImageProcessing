@@ -1,0 +1,148 @@
+{
+  "Comment": "Serverless Image Processing Pipeline — Step Functions Workflow",
+  "StartAt": "ValidateImage",
+  "States": {
+    "ValidateImage": {
+      "Type": "Task",
+      "Resource": "${ValidateFunctionArn}",
+      "Comment": "Step 1: Validate the uploaded image (format, size, dimensions)",
+      "ResultPath": "$.validation",
+      "TimeoutSeconds": 60,
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed", "States.Timeout"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "CheckValidation"
+    },
+
+    "CheckValidation": {
+      "Type": "Choice",
+      "Comment": "Branch based on validation result",
+      "Choices": [
+        {
+          "Variable": "$.validation.valid",
+          "BooleanEquals": true,
+          "Next": "ProcessImages"
+        }
+      ],
+      "Default": "NotifyFailure"
+    },
+
+    "ProcessImages": {
+      "Type": "Parallel",
+      "Comment": "Step 2 & 3: Resize and watermark run in parallel for efficiency",
+      "Branches": [
+        {
+          "StartAt": "ResizeImage",
+          "States": {
+            "ResizeImage": {
+              "Type": "Task",
+              "Resource": "${ResizeFunctionArn}",
+              "Comment": "Generate thumbnail (150px) and medium (800px) variants",
+              "TimeoutSeconds": 120,
+              "Retry": [
+                {
+                  "ErrorEquals": ["States.TaskFailed", "States.Timeout"],
+                  "IntervalSeconds": 3,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2.0
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "WatermarkImage",
+          "States": {
+            "WatermarkImage": {
+              "Type": "Task",
+              "Resource": "${WatermarkFunctionArn}",
+              "Comment": "Apply text watermark to full-resolution image",
+              "TimeoutSeconds": 120,
+              "Retry": [
+                {
+                  "ErrorEquals": ["States.TaskFailed", "States.Timeout"],
+                  "IntervalSeconds": 3,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2.0
+                }
+              ],
+              "End": true
+            }
+          }
+        }
+      ],
+      "ResultPath": "$.processing",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "StoreResults"
+    },
+
+    "StoreResults": {
+      "Type": "Task",
+      "Resource": "${StoreFunctionArn}",
+      "Comment": "Step 4: Move processed images to final paths and write metadata to DynamoDB",
+      "TimeoutSeconds": 60,
+      "ResultPath": "$.store",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed", "States.Timeout"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "NotifyFailure"
+        }
+      ],
+      "Next": "NotifySuccess"
+    },
+
+    "NotifySuccess": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Comment": "Send success notification via SNS",
+      "Parameters": {
+        "TopicArn": "${NotificationTopicArn}",
+        "Subject": "✅ Image Processing Complete",
+        "Message.$": "States.Format('Image {} processed successfully.\nImage ID: {}\nVariants: thumbnail, medium, full (watermarked)\nTimestamp: {}', $.key, $.image_id, $.timestamp)"
+      },
+      "ResultPath": "$.notification",
+      "End": true
+    },
+
+    "NotifyFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Comment": "Send failure notification via SNS",
+      "Parameters": {
+        "TopicArn": "${NotificationTopicArn}",
+        "Subject": "❌ Image Processing Failed",
+        "Message.$": "States.Format('Image processing failed.\nImage ID: {}\nKey: {}\nDetails: {}', $.image_id, $.key, States.JsonToString($))"
+      },
+      "ResultPath": "$.notification",
+      "End": true
+    }
+  }
+}

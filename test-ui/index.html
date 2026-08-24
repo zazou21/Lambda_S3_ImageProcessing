@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Image Processing Pipeline — Test Console</title>
+  <meta name="description" content="Test console for the serverless S3 image processing pipeline" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ─── Config Bar ─── -->
+  <header class="config-bar" id="config-bar">
+    <div class="config-inner">
+      <div class="config-brand">
+        <svg class="config-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+          <line x1="12" y1="22.08" x2="12" y2="12"/>
+        </svg>
+        <span class="config-title">Pipeline Console</span>
+      </div>
+      <div class="config-fields">
+        <div class="field-group">
+          <label for="api-endpoint">API Endpoint</label>
+          <input type="url" id="api-endpoint" placeholder="https://xxxxx.execute-api.us-east-1.amazonaws.com/Prod" />
+        </div>
+        <div class="field-group">
+          <label for="cf-domain">CloudFront Domain</label>
+          <input type="text" id="cf-domain" placeholder="dxxxxxxxxx.cloudfront.net" />
+        </div>
+        <button class="btn-save-config" id="btn-save-config">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Save
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app">
+    <!-- ─── Left Column: Upload ─── -->
+    <section class="panel upload-panel" id="upload-panel">
+      <div class="panel-header">
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload Image
+        </h2>
+        <span class="badge">Step 1</span>
+      </div>
+
+      <!-- Drop zone -->
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-content">
+          <div class="dropzone-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <polyline points="21 15 16 10 5 21"/>
+            </svg>
+          </div>
+          <p class="dropzone-text">Drag & drop an image here</p>
+          <p class="dropzone-subtext">or click to browse — JPEG, PNG, WebP, GIF</p>
+          <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden />
+        </div>
+      </div>
+
+      <!-- File preview -->
+      <div class="file-preview hidden" id="file-preview">
+        <img id="preview-img" alt="Selected image preview" />
+        <div class="file-meta">
+          <span class="file-name" id="file-name"></span>
+          <span class="file-size" id="file-size"></span>
+        </div>
+        <button class="btn-remove" id="btn-remove" title="Remove file">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Upload button -->
+      <button class="btn-upload" id="btn-upload" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/></svg>
+        Upload & Process
+      </button>
+    </section>
+
+    <!-- ─── Right Column: Pipeline Status ─── -->
+    <section class="panel pipeline-panel" id="pipeline-panel">
+      <div class="panel-header">
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Pipeline Status
+        </h2>
+        <span class="badge badge-idle" id="pipeline-badge">Idle</span>
+      </div>
+
+      <!-- Pipeline steps -->
+      <div class="pipeline-steps" id="pipeline-steps">
+        <div class="step" id="step-presign" data-step="presign">
+          <div class="step-indicator"><div class="step-dot"></div></div>
+          <div class="step-body">
+            <div class="step-title">Pre-sign URL</div>
+            <div class="step-desc">Generate S3 upload URL via API Gateway</div>
+            <div class="step-detail hidden" id="detail-presign"></div>
+          </div>
+        </div>
+
+        <div class="step" id="step-upload" data-step="upload">
+          <div class="step-indicator"><div class="step-dot"></div></div>
+          <div class="step-body">
+            <div class="step-title">Upload to S3</div>
+            <div class="step-desc">PUT file directly to source bucket</div>
+            <div class="step-progress hidden" id="progress-upload">
+              <div class="progress-bar"><div class="progress-fill" id="upload-progress-fill"></div></div>
+              <span class="progress-text" id="upload-progress-text">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="step" id="step-queue" data-step="queue">
+          <div class="step-indicator"><div class="step-dot"></div></div>
+          <div class="step-body">
+            <div class="step-title">SQS → Step Functions</div>
+            <div class="step-desc">S3 event triggers processing workflow</div>
+          </div>
+        </div>
+
+        <div class="step" id="step-validate" data-step="validate">
+          <div class="step-indicator"><div class="step-dot"></div></div>
+          <div class="step-body">
+            <div class="step-title">Validate Image</div>
+            <div class="step-desc">Check format, size & dimensions</div>
+          </div>
+        </div>
+
+        <div class="step" id="step-process" data-step="process">
+          <div class="step-indicator"><div class="step-dot"></div></div>
+          <div class="step-body">
+            <div class="step-title">Process (Parallel)</div>
+            <div class="step-desc">Resize to thumbnail & medium + apply watermark</div>
+          </div>
+        </div>
+
+        <div class="step" id="step-store" data-step="store">
+          <div class="step-indicator"><div class="step-dot"></div></div>
+          <div class="step-body">
+            <div class="step-title">Store & Catalog</div>
+            <div class="step-desc">Move to final paths, write metadata to DynamoDB</div>
+          </div>
+        </div>
+
+        <div class="step" id="step-done" data-step="done">
+          <div class="step-indicator"><div class="step-dot"></div></div>
+          <div class="step-body">
+            <div class="step-title">Complete</div>
+            <div class="step-desc">Image processing finished</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results gallery -->
+      <div class="results hidden" id="results">
+        <h3 class="results-title">Processed Variants</h3>
+        <div class="results-grid" id="results-grid">
+          <!-- Filled by JS -->
+        </div>
+        <div class="results-meta" id="results-meta">
+          <!-- Filled by JS -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ─── Toast container ─── -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- ─── Log drawer ─── -->
+  <aside class="log-drawer" id="log-drawer">
+    <button class="log-toggle" id="log-toggle" title="Toggle request log">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>Log</span>
+    </button>
+    <div class="log-body hidden" id="log-body">
+      <div class="log-header">
+        <span>Request / Response Log</span>
+        <button class="btn-clear-log" id="btn-clear-log">Clear</button>
+      </div>
+      <pre class="log-content" id="log-content"></pre>
+    </div>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>
