@@ -5,9 +5,14 @@
 .aws-sam-local/
 *.template.json
 aws-sam-local/
+samconfig.toml
+samconfig.yaml
+samconfig.json
 template.yaml
 Makefile
+diagram/
 events/
+def.yaml
 # ============================================
 # Go Artifacts
 # ============================================
